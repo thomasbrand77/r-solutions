@@ -2,6 +2,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/posts/comparing-data-table-with-polars/index.html",
       "/posts/database-for-your-files-duckdb/index.html",
       "/posts/using-non-equi-joins-for-time-slices/index.html",
       "/posts/filter-functions-for-data-table/index.html",

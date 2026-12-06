@@ -10,11 +10,11 @@ draft: false
 
 In this post I will show you some alternatives for the [read.fwf](https://www.rdocumentation.org/packages/utils/versions/3.6.2/topics/read.fwf)-function for reading fixed width files, that are considerably faster than read.fwf. The solutions we will look at are:
 
--   [fread](https://rdatatable.gitlab.io/data.table/reference/fread.html) with preprocessing
+- [fread](https://rdatatable.gitlab.io/data.table/reference/fread.html) with preprocessing
 
--   fread in combination with LaF::[laf_open_fwf](https://cran.r-project.org/web/packages/LaF/refman/LaF.html#laf_open_fwf) and tidyr::[unite](https://tidyr.tidyverse.org/reference/unite.html)
+- fread in combination with LaF::[laf_open_fwf](https://cran.r-project.org/web/packages/LaF/refman/LaF.html#laf_open_fwf) and tidyr::[unite](https://tidyr.tidyverse.org/reference/unite.html)
 
--   [read_fwf](https://readr.tidyverse.org/reference/read_fwf.html) from [readr](https://readr.tidyverse.org/index.html)
+- [read_fwf](https://readr.tidyverse.org/reference/read_fwf.html) from [readr](https://readr.tidyverse.org/index.html)
 
 Each of these alternatives will give you enormous speed advantages over read.fwf.
 

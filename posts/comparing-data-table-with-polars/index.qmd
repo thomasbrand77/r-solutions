@@ -1,0 +1,139 @@
+---
+title: "comparing data.table with polars - Part 1"
+author: "Thomas Brand"
+date: "2026-12-05"
+categories: [news, code, data.table, polars]
+draft: true
+---
+
+# Abstract
+
+# Setup
+
+## data.table
+
+For more than 12 years now I'm a big fan of the [{data.table}](https://rdatatable.gitlab.io/data.table/ "https://rdatatable.gitlab.io/data.table/") package. It's my de facto gold standard for fast and easy data manipulation.
+
+For this comparison I will use the following Version:
+
+```{r}
+#| label: data.table setup
+
+library(data.table)
+
+setDTthreads(threads = 4)
+packageVersion("data.table")
+
+```
+
+You can find a cheatsheet for data.table (as well as several more) at <https://github.com/rstudio/cheatsheets>
+
+::: callout-note
+For a detailed explanation of what you can do with the data.table-package please see
+
+Barrett T, Dowle M, Srinivasan A, Gorecki J, Chirico M, Hocking T, Schwendinger B, Krylov I (2026). *data.table: Extension of `data.frame`*. R package version 1.18.99, [https://r-datatable.com](https://r-datatable.com/).
+:::
+
+## polars
+
+I'm a newbee with [{polars}](https://rpolars.r-universe.dev/polars "https://rpolars.r-universe.dev/polars") and this is a kind of way to get used to the features of polars an potentially incorporate some of the features in my future projects.
+
+As it is decribed in <https://rpolars.r-universe.dev/articles/polars/polars.html> the software is written in Rust and the R-package provides the bindings from R.
+
+For this comparison I will use the following Version:
+
+```{r}
+#| label: polars setup
+
+# 4 threads
+Sys.setenv(POLARS_MAX_THREADS = "4")
+
+library(polars)
+packageVersion("polars")
+
+```
+
+You can find a cheatsheet (for python polars) at <https://opensource.posit.co/resources/cheatsheets/polars/>
+
+Another Source is the [Polars user guide](https://docs.pola.rs/ "https://docs.pola.rs/")
+
+> The syntax and expressions in the `polars` package for R are (deliberately) as close to the Python implementation as possible, so you can always refer to the user guide for more ideas. Just remember to switch out any “.” (Python) for a “\$” (R) when chaining methods. For example, here are two equivalent lines of code for some hypothetical dataset.
+>
+> See <https://rpolars.r-universe.dev/articles/polars/polars.html>
+
+::: callout-note
+For a detailed explanation of what you can do with the polars-package in R please see
+
+- <https://pola-rs.github.io/r-polars/index.html>
+
+- <https://rpolars.r-universe.dev/articles/polars/polars.html>
+:::
+
+## data {nycflights23}
+
+I will use the tables of the [{nycflights23}](https://moderndive.github.io/nycflights23/ "https://moderndive.github.io/nycflights23/") package.
+
+The main reason is, that I need quite a large table to measure the execution times. I'm not a fan of measuring execution time of small data but repeating it several times. According to my experience that doesn't resemble my real-world-needs.
+
+```{r}
+#| label: nycflights23 laden
+
+library(nycflights23)
+str(flights)
+```
+
+## Conditions for comparison
+
+In order to have a fair contest we have to make sure that:
+
+- the data are prepared and in memory, i.e.
+
+  - converted to a `data.table`
+
+  - converted to a `DataFrame`
+
+- both packages use the same number of threads
+
+```{r}
+#| label: prepare data
+
+# data.table
+dtFlights = as.data.table(flights)
+
+# polars
+dfFlights = as_polars_df(flights)
+
+library(microbenchmark)
+```
+
+Polars has a lazy- and an eager-evaluation. The advantage of the lazy-evaluation is
+
+> Lazy execution enables several benefits, but the most important is that it improves performance. Delaying execution until the last possible moment allows Polars to apply automatic optimization to every query.
+>
+> See <https://rpolars.r-universe.dev/articles/polars/polars.html>
+
+# Data Wrangling
+
+## Maximum
+
+```{r}
+#| label: get max value by columns
+
+microbenchmark(
+  data_table = dtFlights[,lapply(.SD, max, na.rm = TRUE), .SDcols = names(dtFlights)],
+  polars = dfFlights$max() |> as.data.frame(),
+  times = 1L
+)
+
+
+```
+
+::: callout-important
+## Remark on execution time
+
+As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. It ranges between 5 ms and 50 ms.
+:::
+
+## Simple Summation
+
+## Selection
