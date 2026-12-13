@@ -252,11 +252,12 @@ Note
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(polars)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
-<pre><code>Warning: package 'polars' was built under R version 4.6.2</code></pre>
+<pre><code>Warning: replacing previous import 'S7:::=' by 'rlang:::=' when loading
+'polars'</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">packageVersion</span>(<span class="st">"polars"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>[1] '2.1.0.9000'</code></pre>
+<pre><code>[1] '1.13.0'</code></pre>
 </div>
 </div>
 <p>You can find a cheatsheet (for python polars) at <a href="https://opensource.posit.co/resources/cheatsheets/polars/" class="uri">https://opensource.posit.co/resources/cheatsheets/polars/</a></p>
@@ -339,37 +340,230 @@ Note
 <p>Lazy execution enables several benefits, but the most important is that it improves performance. Delaying execution until the last possible moment allows Polars to apply automatic optimization to every query.</p>
 <p>See <a href="https://rpolars.r-universe.dev/articles/polars/polars.html" class="uri">https://rpolars.r-universe.dev/articles/polars/polars.html</a></p>
 </blockquote>
+<p>For this part we are using eager-evaluation i.e.&nbsp;DataFrame instead of LazyFrame. The Test will be too simple to get any advantage from lazy evaluation.</p>
 </section>
 </section>
 <section id="data-wrangling" class="level1">
 <h1>Data Wrangling</h1>
 <section id="maximum" class="level2">
 <h2 class="anchored" data-anchor-id="maximum">Maximum</h2>
+<section id="simple-maximum" class="level3">
+<h3 class="anchored" data-anchor-id="simple-maximum">Simple Maximum</h3>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[,<span class="fu">lapply</span>(.SD, max, <span class="at">na.rm =</span> <span class="cn">TRUE</span>), <span class="at">.SDcols =</span> <span class="fu">names</span>(dtFlights)],</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">max</span>() <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<pre><code>Warning in microbenchmark(data_table = dtFlights[, lapply(.SD, max, na.rm =
-TRUE), : less accurate nanosecond times to avoid potential integer overflows</code></pre>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+       expr       min        lq      mean    median        uq       max neval
+ data_table 134.17447 134.17447 134.17447 134.17447 134.17447 134.17447     1
+     polars  73.51463  73.51463  73.51463  73.51463  73.51463  73.51463     1</code></pre>
 </div>
+</div>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Remark on execution time
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. It ranges between 5 ms and 50 ms.</p>
+</div>
+</div>
+</section>
+<section id="maximum-by-group" class="level3">
+<h3 class="anchored" data-anchor-id="maximum-by-group">Maximum by Group</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[,<span class="fu">lapply</span>(.SD, max, <span class="at">na.rm =</span> <span class="cn">TRUE</span>), </span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>                         <span class="at">.SDcols =</span> <span class="fu">setdiff</span>(<span class="fu">names</span>(dtFlights),<span class="st">"dest"</span>),</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>                         <span class="at">keyby =</span> <span class="fu">c</span>(<span class="st">"dest"</span>)],</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">group_by</span>(<span class="st">"dest"</span>)<span class="sc">$</span><span class="fu">max</span>()<span class="sc">$</span><span class="fu">sort</span>(<span class="st">"dest"</span>) <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr      min       lq     mean   median       uq      max neval
- data_table 86.94702 86.94702 86.94702 86.94702 86.94702 86.94702     1
-     polars 46.47436 46.47436 46.47436 46.47436 46.47436 46.47436     1</code></pre>
+ data_table 38.30988 38.30988 38.30988 38.30988 38.30988 38.30988     1
+     polars 25.05200 25.05200 25.05200 25.05200 25.05200 25.05200     1</code></pre>
 </div>
 </div>
 </section>
-<section id="simple-summation" class="level2">
-<h2 class="anchored" data-anchor-id="simple-summation">Simple Summation</h2>
 </section>
-<section id="selection" class="level2">
-<h2 class="anchored" data-anchor-id="selection">Selection</h2>
+<section id="summation" class="level2">
+<h2 class="anchored" data-anchor-id="summation">Summation</h2>
+<section id="simple-summation" class="level3">
+<h3 class="anchored" data-anchor-id="simple-summation">Simple Summation</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[,<span class="fu">lapply</span>(.SD, sum, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>                         <span class="at">.SDcols =</span> is.numeric],</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">select</span>(cs<span class="sc">$</span><span class="fu">numeric</span>())<span class="sc">$</span><span class="fu">sum</span>() <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+       expr      min       lq     mean   median       uq      max neval
+ data_table 6.332278 6.332278 6.332278 6.332278 6.332278 6.332278     1
+     polars 5.537569 5.537569 5.537569 5.537569 5.537569 5.537569     1</code></pre>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Remark on summation
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The <code>sum()</code> function from polars “works” for character vectors, too, by returning <code>NA</code> whereas in {data.table} you’ll get an error message. Therefore I just selected the numeric columns.</p>
+</div>
+</div>
+</section>
+<section id="summation-by-group" class="level3">
+<h3 class="anchored" data-anchor-id="summation-by-group">Summation by Group</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[,<span class="fu">lapply</span>(.SD, sum, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>                         <span class="at">.SDcols =</span> is.numeric,</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>                         <span class="at">keyby =</span> <span class="fu">c</span>(<span class="st">"dest"</span>)],</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">group_by</span>(<span class="st">"dest"</span>)<span class="sc">$</span><span class="fu">agg</span>(cs<span class="sc">$</span><span class="fu">numeric</span>()<span class="sc">$</span><span class="fu">sum</span>())<span class="sc">$</span><span class="fu">sort</span>(<span class="st">"dest"</span>) <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+       expr      min       lq     mean   median       uq      max neval
+ data_table 22.12016 22.12016 22.12016 22.12016 22.12016 22.12016     1
+     polars 17.40724 17.40724 17.40724 17.40724 17.40724 17.40724     1</code></pre>
+</div>
+</div>
+</section>
+</section>
+<section id="selectionfilter" class="level2">
+<h2 class="anchored" data-anchor-id="selectionfilter">Selection/Filter</h2>
+<section id="simple-selectionfilter" class="level3">
+<h3 class="anchored" data-anchor-id="simple-selectionfilter">Simple Selection/Filter</h3>
+<p>Get all rows of a certain carrier</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[carrier <span class="sc">==</span> <span class="st">"UA"</span>],</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>) <span class="sc">==</span> <span class="st">"UA"</span>) <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">justpolars =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>) <span class="sc">==</span> <span class="st">"UA"</span>),</span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+       expr        min         lq       mean     median         uq        max
+ data_table  10.815571  10.815571  10.815571  10.815571  10.815571  10.815571
+     polars 335.430328 335.430328 335.430328 335.430328 335.430328 335.430328
+ justpolars   5.486534   5.486534   5.486534   5.486534   5.486534   5.486534
+ neval
+     1
+     1
+     1</code></pre>
+</div>
+</div>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Remark
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>We can see here, that there is quite a heavy penalty for polars-results to convert to a data-structure in R. This isn’t necessary for {data.table} as a data.table is also a data.frame.</p>
+<p>We haven’t had this issue in the previous comparisons as the results where quite small.</p>
+<p>Of course this use case is quite a strange one. Normally you would only convert the final results to R-objects. I can’t think of an use case where I want 79,641 rows except for writing on disk or displaying in a view. At least for writing there are polars-functions for doing this from a DataFrame.</p>
+</div>
+</div>
+</section>
+<section id="more-complex-filtering" class="level3">
+<h3 class="anchored" data-anchor-id="more-complex-filtering">More complex filtering</h3>
+<p>Get all rows of two carriers have a arrival delay of more than 60 minutes</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[carrier <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>) <span class="sc">&amp;</span> arr_delay <span class="sc">&gt;</span> <span class="dv">60</span>],</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>)<span class="sc">$</span><span class="fu">is_in</span>(pl<span class="sc">$</span><span class="fu">lit</span>(<span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>))<span class="sc">$</span><span class="fu">implode</span>()) <span class="sc">&amp;</span> pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"arr_delay"</span>) <span class="sc">&gt;</span> <span class="dv">60</span>) <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">justpolars =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>)<span class="sc">$</span><span class="fu">is_in</span>(pl<span class="sc">$</span><span class="fu">lit</span>(<span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>))<span class="sc">$</span><span class="fu">implode</span>()) <span class="sc">&amp;</span> pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"arr_delay"</span>) <span class="sc">&gt;</span> <span class="dv">60</span>),</span>
+<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">justpolarswithwarning =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>)<span class="sc">$</span><span class="fu">is_in</span>(pl<span class="sc">$</span><span class="fu">lit</span>(<span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>))) <span class="sc">&amp;</span> pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"arr_delay"</span>) <span class="sc">&gt;</span> <span class="dv">60</span>),</span>
+<span id="cb23-6"><a href="#cb23-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb23-7"><a href="#cb23-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: `is_in` with a collection of the same datatype is ambiguous and deprecated.
+Please use `implode` to return to previous behavior.
+
+See https://github.com/pola-rs/polars/issues/22149 for more information.</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+                  expr       min        lq      mean    median        uq
+            data_table 17.967489 17.967489 17.967489 17.967489 17.967489
+                polars 77.084537 77.084537 77.084537 77.084537 77.084537
+            justpolars  5.838315  5.838315  5.838315  5.838315  5.838315
+ justpolarswithwarning 25.112254 25.112254 25.112254 25.112254 25.112254
+       max neval
+ 17.967489     1
+ 77.084537     1
+  5.838315     1
+ 25.112254     1</code></pre>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Remark
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Without the implode()-function the polars-expression gives a warning that adds to execution time quite extensively.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Readability
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Here is the first time that I find the polars-syntax difficult to read compared to {data.table}.</p>
+</div>
+</div>
+</section>
+<section id="combining-filtering-with-aggregation" class="level3">
+<h3 class="anchored" data-anchor-id="combining-filtering-with-aggregation">Combining filtering with aggregation</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">microbenchmark</span>(</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">data_table =</span> dtFlights[carrier <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>) <span class="sc">&amp;</span> arr_delay <span class="sc">&gt;</span> <span class="dv">60</span>,</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>                         .(<span class="at">mean_dep_delay =</span> <span class="fu">mean</span>(dep_delay, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)),</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>                         <span class="at">keyby =</span> .(carrier, origin)],</span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">polars =</span> dfFlights<span class="sc">$</span><span class="fu">filter</span>(pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"carrier"</span>)<span class="sc">$</span><span class="fu">is_in</span>(pl<span class="sc">$</span><span class="fu">lit</span>(<span class="fu">c</span>(<span class="st">"UA"</span>,<span class="st">"B6"</span>))<span class="sc">$</span><span class="fu">implode</span>()) <span class="sc">&amp;</span> pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"arr_delay"</span>) <span class="sc">&gt;</span> <span class="dv">60</span>)<span class="sc">$</span><span class="fu">group_by</span>(<span class="st">"carrier"</span>,<span class="st">"origin"</span>)<span class="sc">$</span><span class="fu">agg</span>(<span class="at">mean_dep_delay =</span> pl<span class="sc">$</span><span class="fu">col</span>(<span class="st">"dep_delay"</span>)<span class="sc">$</span><span class="fu">mean</span>()) <span class="sc">|&gt;</span> <span class="fu">as.data.frame</span>(),</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">1</span>L</span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Unit: milliseconds
+       expr      min       lq     mean   median       uq      max neval
+ data_table 17.55389 17.55389 17.55389 17.55389 17.55389 17.55389     1
+     polars 10.12958 10.12958 10.12958 10.12958 10.12958 10.12958     1</code></pre>
+</div>
+</div>
 
 
+</section>
 </section>
 </section>
 

@@ -112,9 +112,13 @@ Polars has a lazy- and an eager-evaluation. The advantage of the lazy-evaluation
 >
 > See <https://rpolars.r-universe.dev/articles/polars/polars.html>
 
+For this part we are using eager-evaluation i.e. DataFrame instead of LazyFrame. The Test will be too simple to get any advantage from lazy evaluation.
+
 # Data Wrangling
 
 ## Maximum
+
+### Simple Maximum
 
 ```{r}
 #| label: get max value by columns
@@ -134,6 +138,129 @@ microbenchmark(
 As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. It ranges between 5 ms and 50 ms.
 :::
 
-## Simple Summation
+### Maximum by Group
 
-## Selection
+```{r}
+#| label: get max value by columns and group
+
+microbenchmark(
+  data_table = dtFlights[,lapply(.SD, max, na.rm = TRUE), 
+                         .SDcols = setdiff(names(dtFlights),"dest"),
+                         keyby = c("dest")],
+  polars = dfFlights$group_by("dest")$max()$sort("dest") |> as.data.frame(),
+  times = 1L
+)
+
+
+```
+
+## Summation
+
+### Simple Summation
+
+```{r}
+#| label: get sum of each numeric column
+
+microbenchmark(
+  data_table = dtFlights[,lapply(.SD, sum, na.rm = TRUE),
+                         .SDcols = is.numeric],
+  polars = dfFlights$select(cs$numeric())$sum() |> as.data.frame(),
+  times = 1L
+)
+
+
+```
+
+::: callout-note
+## Remark on summation
+
+The `sum()` function from polars "works" for character vectors, too, by returning `NA` whereas in {data.table} you'll get an error message. Therefore I just selected the numeric columns.
+:::
+
+### Summation by Group
+
+```{r}
+#| label: get sum of each numeric column by group
+
+microbenchmark(
+  data_table = dtFlights[,lapply(.SD, sum, na.rm = TRUE),
+                         .SDcols = is.numeric,
+                         keyby = c("dest")],
+  polars = dfFlights$group_by("dest")$agg(cs$numeric()$sum())$sort("dest") |> as.data.frame(),
+  times = 1L
+)
+
+```
+
+## Selection/Filter
+
+### Simple Selection/Filter
+
+Get all rows of a certain carrier
+
+```{r}
+#| label: select/filter rows
+
+microbenchmark(
+  data_table = dtFlights[carrier == "UA"],
+  polars = dfFlights$filter(pl$col("carrier") == "UA") |> as.data.frame(),
+  justpolars = dfFlights$filter(pl$col("carrier") == "UA"),
+  times = 1L
+)
+
+
+```
+
+::: callout-important
+## Remark
+
+We can see here, that there is quite a heavy penalty for polars-results to convert to a data-structure in R. This isn't necessary for {data.table} as a data.table is also a data.frame.
+
+We haven't had this issue in the previous comparisons as the results where quite small.
+
+Of course this use case is quite a strange one. Normally you would only convert the final results to R-objects. I can't think of an use case where I want 79,641 rows except for writing on disk or displaying in a view. At least for writing there are polars-functions for doing this from a DataFrame.
+:::
+
+### More complex filtering
+
+Get all rows of two carriers have a arrival delay of more than 60 minutes
+
+```{r}
+#| label: select/filter rows on several conditions
+
+microbenchmark(
+  data_table = dtFlights[carrier %in% c("UA","B6") & arr_delay > 60],
+  polars = dfFlights$filter(pl$col("carrier")$is_in(pl$lit(c("UA","B6"))$implode()) & pl$col("arr_delay") > 60) |> as.data.frame(),
+  justpolars = dfFlights$filter(pl$col("carrier")$is_in(pl$lit(c("UA","B6"))$implode()) & pl$col("arr_delay") > 60),
+  justpolarswithwarning = dfFlights$filter(pl$col("carrier")$is_in(pl$lit(c("UA","B6"))) & pl$col("arr_delay") > 60),
+  times = 1L
+)
+
+```
+
+::: callout-note
+## Remark
+
+Without the implode()-function the polars-expression gives a warning that adds to execution time quite extensively.
+:::
+
+::: callout-note
+## Readability
+
+Here is the first time that I find the polars-syntax difficult to read compared to {data.table}.
+:::
+
+### Combining filtering with aggregation
+
+```{r}
+#| label: filter rows an work on them
+
+microbenchmark(
+  data_table = dtFlights[carrier %in% c("UA","B6") & arr_delay > 60,
+                         .(mean_dep_delay = mean(dep_delay, na.rm = TRUE)),
+                         keyby = .(carrier, origin)],
+  polars = dfFlights$filter(pl$col("carrier")$is_in(pl$lit(c("UA","B6"))$implode()) & pl$col("arr_delay") > 60)$group_by("carrier","origin")$agg(mean_dep_delay = pl$col("dep_delay")$mean()) |> as.data.frame(),
+  times = 1L
+)
+
+```
