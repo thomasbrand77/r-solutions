@@ -1,12 +1,26 @@
 ---
 title: "comparing data.table with polars - Part 1"
 author: "Thomas Brand"
-date: "2026-12-05"
+date: "2026-12-14"
 categories: [news, code, data.table, polars]
-draft: true
+draft: false
 ---
 
+![](data_table_polars.png)
+
 # Abstract
+
+In this first part of a series of blog posts I will try to compare the capabilities and speed of data manipulation in R using data.table and polars on a normal computer (i.e. no server and ordinary RAM configuration).
+
+In these rather simple data manipulation examples of filtering, selecting and aggregation of data we see that polars is in most cases faster than data.table in R. It's not of an order of magnitude but quite consistently faster (even if not in every example below).
+
+The exeption from this rule comes if you have to convert a rather large result in terms of rows to a data.frame from a polars DataFrame in order to see it in R. Here it's quite a deep price to pay if you use polars for doing the heavy work and have to convert the polars results into an R-object to further work with it.
+
+::: callout-note
+## Be careful
+
+The examples below are not necessarily complete or exhaustive. They are just some examples I came to think of. Therefore I always recommend that you do your own comparison with your data manipulation needs.
+:::
 
 # Setup
 
@@ -36,7 +50,7 @@ Barrett T, Dowle M, Srinivasan A, Gorecki J, Chirico M, Hocking T, Schwendinger 
 
 ## polars
 
-I'm a newbee with [{polars}](https://rpolars.r-universe.dev/polars "https://rpolars.r-universe.dev/polars") and this is a kind of way to get used to the features of polars an potentially incorporate some of the features in my future projects.
+I'm a newbee with [{polars}](https://rpolars.r-universe.dev/polars "https://rpolars.r-universe.dev/polars") and this is a kind of way to get used to the features of polars and potentially incorporate some of the features in my future projects.
 
 As it is decribed in <https://rpolars.r-universe.dev/articles/polars/polars.html> the software is written in Rust and the R-package provides the bindings from R.
 
@@ -57,7 +71,7 @@ You can find a cheatsheet (for python polars) at <https://opensource.posit.co/re
 
 Another Source is the [Polars user guide](https://docs.pola.rs/ "https://docs.pola.rs/")
 
-> The syntax and expressions in the `polars` package for R are (deliberately) as close to the Python implementation as possible, so you can always refer to the user guide for more ideas. Just remember to switch out any “.” (Python) for a “\$” (R) when chaining methods. For example, here are two equivalent lines of code for some hypothetical dataset.
+> The syntax and expressions in the `polars` package for R are (deliberately) as close to the Python implementation as possible, so you can always refer to the user guide for more ideas. Just remember to switch out any “.” (Python) for a “\$” (R) when chaining methods.
 >
 > See <https://rpolars.r-universe.dev/articles/polars/polars.html>
 
@@ -74,6 +88,8 @@ For a detailed explanation of what you can do with the polars-package in R pleas
 I will use the tables of the [{nycflights23}](https://moderndive.github.io/nycflights23/ "https://moderndive.github.io/nycflights23/") package.
 
 The main reason is, that I need quite a large table to measure the execution times. I'm not a fan of measuring execution time of small data but repeating it several times. According to my experience that doesn't resemble my real-world-needs.
+
+That said I'll replicate the flights-table 7 times in order to better see a speed difference
 
 ```{r}
 #| label: nycflights23 laden
@@ -97,11 +113,13 @@ In order to have a fair contest we have to make sure that:
 ```{r}
 #| label: prepare data
 
+dtf = as.data.table(flights)
+
 # data.table
-dtFlights = as.data.table(flights)
+dtFlights = as.data.table(rbind(dtf[,Id := 1L],dtf[,Id := 2L],dtf[,Id := 3L],dtf[,Id := 4L],dtf[,Id := 5L],dtf[,Id := 6L],dtf[,Id := 7L]))
 
 # polars
-dfFlights = as_polars_df(flights)
+dfFlights = as_polars_df(dtFlights)
 
 library(microbenchmark)
 ```
@@ -135,7 +153,7 @@ microbenchmark(
 ::: callout-important
 ## Remark on execution time
 
-As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. It ranges between 5 ms and 50 ms.
+As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. The second execution of the same code is quite faster than the first one.
 :::
 
 ### Maximum by Group
@@ -248,6 +266,12 @@ Without the implode()-function the polars-expression gives a warning that adds t
 ## Readability
 
 Here is the first time that I find the polars-syntax difficult to read compared to {data.table}.
+:::
+
+::: callout-note
+## to go further
+
+Right now I don't know if the performance of `justpolars` really did calculate the results to the end of if it just did make an execution plan which will be executed when converted to a data.frame.
 :::
 
 ### Combining filtering with aggregation

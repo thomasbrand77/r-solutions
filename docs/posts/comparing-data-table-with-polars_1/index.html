@@ -199,8 +199,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 
+<p><img src="data_table_polars.png" class="img-fluid"></p>
 <section id="abstract" class="level1">
 <h1>Abstract</h1>
+<p>In this first part of a series of blog posts I will try to compare the capabilities and speed of data manipulation in R using data.table and polars on a normal computer (i.e.&nbsp;no server and ordinary RAM configuration).</p>
+<p>In these rather simple data manipulation examples of filtering, selecting and aggregation of data we see that polars is in most cases faster than data.table in R. It’s not of an order of magnitude but quite consistently faster (even if not in every example below).</p>
+<p>The exeption from this rule comes if you have to convert a rather large result in terms of rows to a data.frame from a polars DataFrame in order to see it in R. Here it’s quite a deep price to pay if you use polars for doing the heavy work and have to convert the polars results into an R-object to further work with it.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Be careful
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The examples below are not necessarily complete or exhaustive. They are just some examples I came to think of. Therefore I always recommend that you do your own comparison with your data manipulation needs.</p>
+</div>
+</div>
 </section>
 <section id="setup" class="level1">
 <h1>Setup</h1>
@@ -243,7 +260,7 @@ Note
 </section>
 <section id="polars" class="level2">
 <h2 class="anchored" data-anchor-id="polars">polars</h2>
-<p>I’m a newbee with <a href="https://rpolars.r-universe.dev/polars" title="https://rpolars.r-universe.dev/polars">{polars}</a> and this is a kind of way to get used to the features of polars an potentially incorporate some of the features in my future projects.</p>
+<p>I’m a newbee with <a href="https://rpolars.r-universe.dev/polars" title="https://rpolars.r-universe.dev/polars">{polars}</a> and this is a kind of way to get used to the features of polars and potentially incorporate some of the features in my future projects.</p>
 <p>As it is decribed in <a href="https://rpolars.r-universe.dev/articles/polars/polars.html" class="uri">https://rpolars.r-universe.dev/articles/polars/polars.html</a> the software is written in Rust and the R-package provides the bindings from R.</p>
 <p>For this comparison I will use the following Version:</p>
 <div class="cell">
@@ -263,7 +280,7 @@ Note
 <p>You can find a cheatsheet (for python polars) at <a href="https://opensource.posit.co/resources/cheatsheets/polars/" class="uri">https://opensource.posit.co/resources/cheatsheets/polars/</a></p>
 <p>Another Source is the <a href="https://docs.pola.rs/" title="https://docs.pola.rs/">Polars user guide</a></p>
 <blockquote class="blockquote">
-<p>The syntax and expressions in the&nbsp;<code>polars</code>&nbsp;package for R are (deliberately) as close to the Python implementation as possible, so you can always refer to the user guide for more ideas. Just remember to switch out any “.” (Python) for a “$” (R) when chaining methods. For example, here are two equivalent lines of code for some hypothetical dataset.</p>
+<p>The syntax and expressions in the&nbsp;<code>polars</code>&nbsp;package for R are (deliberately) as close to the Python implementation as possible, so you can always refer to the user guide for more ideas. Just remember to switch out any “.” (Python) for a “$” (R) when chaining methods.</p>
 <p>See <a href="https://rpolars.r-universe.dev/articles/polars/polars.html" class="uri">https://rpolars.r-universe.dev/articles/polars/polars.html</a></p>
 </blockquote>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -288,6 +305,7 @@ Note
 <h2 class="anchored" data-anchor-id="data-nycflights23">data {nycflights23}</h2>
 <p>I will use the tables of the <a href="https://moderndive.github.io/nycflights23/" title="https://moderndive.github.io/nycflights23/">{nycflights23}</a> package.</p>
 <p>The main reason is, that I need quite a large table to measure the execution times. I’m not a fan of measuring execution time of small data but repeating it several times. According to my experience that doesn’t resemble my real-world-needs.</p>
+<p>That said I’ll replicate the flights-table 7 times in order to better see a speed difference</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(nycflights23)</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">str</span>(flights)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -327,13 +345,15 @@ Note
 <li><p>both packages use the same number of threads</p></li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># data.table</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>dtFlights <span class="ot">=</span> <span class="fu">as.data.table</span>(flights)</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># polars</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>dfFlights <span class="ot">=</span> <span class="fu">as_polars_df</span>(flights)</span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(microbenchmark)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>dtf <span class="ot">=</span> <span class="fu">as.data.table</span>(flights)</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="co"># data.table</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>dtFlights <span class="ot">=</span> <span class="fu">as.data.table</span>(<span class="fu">rbind</span>(dtf[,<span class="at">Id :=</span> <span class="dv">1</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">2</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">3</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">4</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">5</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">6</span>L],dtf[,<span class="at">Id :=</span> <span class="dv">7</span>L]))</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="co"># polars</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>dfFlights <span class="ot">=</span> <span class="fu">as_polars_df</span>(dtFlights)</span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(microbenchmark)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>Polars has a lazy- and an eager-evaluation. The advantage of the lazy-evaluation is</p>
 <blockquote class="blockquote">
@@ -358,8 +378,8 @@ Note
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr       min        lq      mean    median        uq       max neval
- data_table 134.17447 134.17447 134.17447 134.17447 134.17447 134.17447     1
-     polars  73.51463  73.51463  73.51463  73.51463  73.51463  73.51463     1</code></pre>
+ data_table 925.86271 925.86271 925.86271 925.86271 925.86271 925.86271     1
+     polars  99.37415  99.37415  99.37415  99.37415  99.37415  99.37415     1</code></pre>
 </div>
 </div>
 <div class="callout callout-style-default callout-important callout-titled">
@@ -372,7 +392,7 @@ Note
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. It ranges between 5 ms and 50 ms.</p>
+<p>As {data.table} is quite stable regarding execution times there is quite a variety in execution times for {polars}. The second execution of the same code is quite faster than the first one.</p>
 </div>
 </div>
 </section>
@@ -389,8 +409,8 @@ Note
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr      min       lq     mean   median       uq      max neval
- data_table 38.30988 38.30988 38.30988 38.30988 38.30988 38.30988     1
-     polars 25.05200 25.05200 25.05200 25.05200 25.05200 25.05200     1</code></pre>
+ data_table 256.1564 256.1564 256.1564 256.1564 256.1564 256.1564     1
+     polars 222.2520 222.2520 222.2520 222.2520 222.2520 222.2520     1</code></pre>
 </div>
 </div>
 </section>
@@ -409,8 +429,8 @@ Note
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr      min       lq     mean   median       uq      max neval
- data_table 6.332278 6.332278 6.332278 6.332278 6.332278 6.332278     1
-     polars 5.537569 5.537569 5.537569 5.537569 5.537569 5.537569     1</code></pre>
+ data_table 40.38844 40.38844 40.38844 40.38844 40.38844 40.38844     1
+     polars 12.84688 12.84688 12.84688 12.84688 12.84688 12.84688     1</code></pre>
 </div>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -440,8 +460,8 @@ Note
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr      min       lq     mean   median       uq      max neval
- data_table 22.12016 22.12016 22.12016 22.12016 22.12016 22.12016     1
-     polars 17.40724 17.40724 17.40724 17.40724 17.40724 17.40724     1</code></pre>
+ data_table 160.1987 160.1987 160.1987 160.1987 160.1987 160.1987     1
+     polars 160.1016 160.1016 160.1016 160.1016 160.1016 160.1016     1</code></pre>
 </div>
 </div>
 </section>
@@ -461,9 +481,9 @@ Note
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
        expr        min         lq       mean     median         uq        max
- data_table  10.815571  10.815571  10.815571  10.815571  10.815571  10.815571
-     polars 335.430328 335.430328 335.430328 335.430328 335.430328 335.430328
- justpolars   5.486534   5.486534   5.486534   5.486534   5.486534   5.486534
+ data_table   72.05508   72.05508   72.05508   72.05508   72.05508   72.05508
+     polars 2380.49575 2380.49575 2380.49575 2380.49575 2380.49575 2380.49575
+ justpolars   28.34238   28.34238   28.34238   28.34238   28.34238   28.34238
  neval
      1
      1
@@ -506,15 +526,15 @@ See https://github.com/pola-rs/polars/issues/22149 for more information.</code><
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
                   expr       min        lq      mean    median        uq
-            data_table 17.967489 17.967489 17.967489 17.967489 17.967489
-                polars 77.084537 77.084537 77.084537 77.084537 77.084537
-            justpolars  5.838315  5.838315  5.838315  5.838315  5.838315
- justpolarswithwarning 25.112254 25.112254 25.112254 25.112254 25.112254
+            data_table 129.55412 129.55412 129.55412 129.55412 129.55412
+                polars 514.54363 514.54363 514.54363 514.54363 514.54363
+            justpolars  22.15010  22.15010  22.15010  22.15010  22.15010
+ justpolarswithwarning  44.96978  44.96978  44.96978  44.96978  44.96978
        max neval
- 17.967489     1
- 77.084537     1
-  5.838315     1
- 25.112254     1</code></pre>
+ 129.55412     1
+ 514.54363     1
+  22.15010     1
+  44.96978     1</code></pre>
 </div>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -543,6 +563,19 @@ See https://github.com/pola-rs/polars/issues/22149 for more information.</code><
 <p>Here is the first time that I find the polars-syntax difficult to read compared to {data.table}.</p>
 </div>
 </div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>to go further
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Right now I don’t know if the performance of <code>justpolars</code> really did calculate the results to the end of if it just did make an execution plan which will be executed when converted to a data.frame.</p>
+</div>
+</div>
 </section>
 <section id="combining-filtering-with-aggregation" class="level3">
 <h3 class="anchored" data-anchor-id="combining-filtering-with-aggregation">Combining filtering with aggregation</h3>
@@ -556,9 +589,9 @@ See https://github.com/pola-rs/polars/issues/22149 for more information.</code><
 <span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Unit: milliseconds
-       expr      min       lq     mean   median       uq      max neval
- data_table 17.55389 17.55389 17.55389 17.55389 17.55389 17.55389     1
-     polars 10.12958 10.12958 10.12958 10.12958 10.12958 10.12958     1</code></pre>
+       expr       min        lq      mean    median        uq       max neval
+ data_table 118.92517 118.92517 118.92517 118.92517 118.92517 118.92517     1
+     polars  38.34788  38.34788  38.34788  38.34788  38.34788  38.34788     1</code></pre>
 </div>
 </div>
 
