@@ -1,0 +1,268 @@
+---
+title: "comparing data.table with polars - Part 2"
+author: "Thomas Brand"
+date: "2026-12-14"
+categories: [news, code, data.table, polars]
+draft: true
+---
+
+![](posts/comparing-data-table-with-polars_2/data_table_polars.png)
+
+# Abstract
+
+::: callout-note
+## Be careful
+
+The examples below are not necessarily complete or exhaustive. They are just some examples I came to think of. Therefore I always recommend that you do your own comparison with your data manipulation needs.
+:::
+
+# Setup
+
+We will repeat the setup of part 1 of this series (available at <https://thomasbrand77.github.io/r-solutions/posts/comparing-data-table-with-polars_1/> ) which consists of
+
+- loading the packages [{data.table}](https://rdatatable.gitlab.io/data.table/ "https://rdatatable.gitlab.io/data.table/") and [{polars}](https://rpolars.r-universe.dev/polars "https://rpolars.r-universe.dev/polars")
+
+  - ensuring that both packages work with the same amount of cores for parallel processing
+
+  - using eager evaluation by both packeages
+
+- setting up a data table big enough for time meassureing purposes, i.e. we'll use the data from [{nycflights23}](https://moderndive.github.io/nycflights23/ "https://moderndive.github.io/nycflights23/") and expand it sevenfold
+
+I'll just give the code here without further explanation (for this I refer you to the other blog post mentioned above)
+
+```{r}
+#| label: setup
+
+versions = list()
+
+# data.table
+library(data.table)
+
+setDTthreads(threads = 4)
+versions$data.table = packageVersion("data.table")
+
+# polars
+# 4 threads
+Sys.setenv(POLARS_MAX_THREADS = "4")
+
+library(polars)
+versions$polars = packageVersion("polars")
+
+# nycflights
+library(nycflights23)
+
+dtf = as.data.table(flights)
+
+# data.table
+dtFlights = as.data.table(rbind(dtf[,Id := 1L],dtf[,Id := 2L],dtf[,Id := 3L],dtf[,Id := 4L],dtf[,Id := 5L],dtf[,Id := 6L],dtf[,Id := 7L]))
+
+# polars
+dfFlights = as_polars_df(dtFlights)
+
+library(microbenchmark)
+
+print(versions)
+```
+
+# Data Wrangling
+
+In the second part of this series we'll explore
+
+- reshaping of data (for [{tidyr}](https://tidyr.tidyverse.org/index.html "https://tidyr.tidyverse.org/index.html")-users this is [pivot_longer()](https://tidyr.tidyverse.org/reference/pivot_longer.html "https://tidyr.tidyverse.org/reference/pivot_longer.html") and [pivot_wider()](https://tidyr.tidyverse.org/reference/pivot_wider.html "https://tidyr.tidyverse.org/reference/pivot_wider.html"))
+
+  - in {data.table} this is done via [melt()](https://rdatatable.gitlab.io/data.table/reference/melt.data.table.html "https://rdatatable.gitlab.io/data.table/reference/melt.data.table.html") (wide-to-long) and [dcast()](https://rdatatable.gitlab.io/data.table/reference/dcast.data.table.html "https://rdatatable.gitlab.io/data.table/reference/dcast.data.table.html") (long-to-wide)\
+    please see the vignette <https://rdatatable.gitlab.io/data.table/articles/datatable-reshape.html>
+
+  - in {polars} this is done via [unpivot()](https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html "https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html") and [pivot()](https://pola-rs.github.io/r-polars/man/dataframe__pivot.html "https://pola-rs.github.io/r-polars/man/dataframe__pivot.html")
+
+- Joining tables
+
+  - generating a new table
+
+  - create new columns in on table as the results of the joining operation
+
+## pivot and unpivot or dcast and melt
+
+### pivot and dcast
+
+How many flights started from one of the three New York Airports by carrier
+
+```{r}
+#| label: number of flight by carrier from each airport
+
+microbenchmark(
+  data_table = dcast(data = dtFlights,
+                     formula = carrier ~ origin,
+                     fun.aggregate = length),
+  polars = dfFlights$pivot(on = "origin",
+                           index = "carrier",
+                           values = "year",
+                           aggregate_function = "len")$sort(pl$col("carrier")) |> as.data.frame(),
+  times = 1L
+)
+```
+
+::: callout-note
+For polars I had to deliberately give a columnname for `values` although it is no matter what column as we just wanted to know the numbers of flights. Without `values` you get an error.
+:::
+
+What was the mean departure-delay by carrier from each airport
+
+```{r}
+#| label: mean departure-delay by carrier from each airport
+
+microbenchmark(
+  data_table = dcast(data = dtFlights,
+                     formula = carrier ~ origin,
+                     value.var = "dep_delay",
+                     fun.aggregate = mean,
+                     na.rm = TRUE),
+  polars = dfFlights$pivot(on = "origin",
+                           index = "carrier",
+                           values = "dep_delay",
+                           aggregate_function = "mean")$sort(pl$col("carrier")) |> as.data.frame(),
+  times = 1L
+)
+
+```
+
+::: callout-note
+For data.table I had to explicitly the `na.rm = TRUE` argument in order to make it work.
+:::
+
+What was the median departure and arrival delay by carrier from each airport in every month
+
+```{r}
+#| label: median departure and arrival delay by carrier frpm each airport in every month
+
+microbenchmark(
+  data_table = dcast(data = dtFlights,
+                     formula = carrier ~ origin + month,
+                     value.var = c("dep_delay", "arr_delay"),
+                     fun.aggregate = median,
+                     na.rm = TRUE),
+  polars = dfFlights$pivot(on = c("origin","month"),
+                           index = "carrier",
+                           values = c("dep_delay","arr_delay"),
+                           aggregate_function = "median")$sort(pl$col("carrier")) |> as.data.frame(),
+  times = 1L
+)
+
+```
+
+::: callout-note
+Here I'd like to point out the strange column-naming algorithm of polars in the sense that it will be difficult to use these column names in further operations.
+
+- polars:
+
+  - dep_delay\_{"EWR",1}
+
+  - dep_delay\_{"EWR",2}
+
+  - etc.
+
+- data.table
+
+  - dep_delay_EWR_1
+
+  - dep_delay_EWR_2
+
+  - etc.
+
+Of less significance is the column-order of polars which varies the first argument of `on` before the second, i.e. dep_delay\_{"EWR",1} dep_delay\_{"JFK",1} dep_delay\_{"LGA",1} dep_delay\_{"EWR",2} etc.
+:::
+
+### unpivot and melt
+
+First we have to generate the data to test the capabilities of unpivot and melt for we don't have a table with many, many columns yet. For this we generate the "useless" data of the combination of carrier and tailnum. For these 5130 combinations we calculate the columns consisting of origin + dest + month with value of median distance (if there is no connection on the specified day we put in 0). This gives us 2666 columns
+
+```{r}
+#| label: prepare data for unpivor and melt
+dtFlightsW = dcast(data = dtFlights,
+                   formula = carrier + tailnum ~ origin + dest + month,
+                   value.var = c("distance"),
+                   fun.aggregate = median,
+                   na.rm = TRUE,
+                   fill = 0.0
+                   )
+
+dfFlightsW = as_polars_df(dtFlightsW)
+```
+
+For unpivoting and melting we get a table with more than 13 million rows. Therefore we run 2 versions of polars
+
+1.  just the one that creates a polars object
+
+2.  another that converts the polars object to a data.frame
+
+```{r}
+#| label: unpivot and melt in action
+
+microbenchmark(
+  data_table = melt(data = dtFlightsW,
+                    id.vars = c("carrier", "tailnum"),
+                    variable.name = "origin_dest_month",
+                    value.name = "distance"),
+  justpolars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
+                                  variable_name = "origin_dest_month",
+                                  value_name = "distance"),
+  polars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
+                              variable_name = "origin_dest_month",
+                              value_name = "distance") |> as.data.frame(),
+  
+  times = 1L
+)
+
+
+```
+
+::: callout-note
+As expected: the conversion to a data.frame hurts terribly in terms of performance.
+:::
+
+```{r}
+
+microbenchmark(
+  data_table = melt(data = dtFlightsW,
+                    id.vars = c("carrier", "tailnum"),
+                    measure.vars = measure(origin, dest, month, sep = "_"),
+                    value.name = "distance"),
+  justpolars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
+                                  variable_name = "variable",
+                                  value_name = "distance") |>
+    with_columns(
+      origin = pl$col("variable")$str$splitn("_", 3)$list$get(0),
+      dest.  = pl$col("variable")$str$splitn("_", 3)$list$get(1),
+      month. = pl$col("variable")$str$splitn("_", 3)$list$get(2)$cast(pl$Int32)
+    ) |> drop("variable"),
+  polars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
+                              variable_name = "variable",
+                              value_name = "distance")$with_columns(
+      pl$col("variable")$str$splitn("_", 3)$list$get(0)$alias("origin"),
+      pl$col("variable")$str$splitn("_", 3)$list$get(1)$alias("dest"),
+      pl$col("variable")$str$splitn("_", 3)$list$get(2)$cast(pl$Int32)$alias("month")
+    )$drop("variable") |>
+    as.data.frame(),
+  times = 1L
+)
+x = melt(data = dtFlightsW,
+         id.vars = c("carrier", "tailnum"),
+         measure.vars = measure(origin, dest, month, sep = "_"),
+         value.name = "distance")
+
+y = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
+                       #variable_name = "distance",
+                       value_name = "distance") |> as.data.frame()
+
+dfFlights$with_columns(x = pl$col("tailnum")$str$splitn(by = "2",2)$struct$field("field_0"))
+```
+
+### transpose
+
+```{r}
+data_table = transpose(dtFlights)
+
+polars = dfFlights$transpose()
+```
+
+## Joins
