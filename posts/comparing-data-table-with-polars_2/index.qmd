@@ -1,14 +1,20 @@
 ---
 title: "comparing data.table with polars - Part 2"
 author: "Thomas Brand"
-date: "2026-12-14"
-categories: [news, code, data.table, polars]
-draft: true
+date: "2026-12-25"
+categories: [news, code, data.table, polars, arrow]
+draft: false
 ---
 
-![](posts/comparing-data-table-with-polars_2/data_table_polars.png)
+![](data_table_polars.png)
 
 # Abstract
+
+This second part of the blog-series of comparing {data.table} and {polars} is dedicated to the reshaping of tables.
+
+As with the first part of this series the results are divided. In some cases data.table is faster, in some it's polars. This may depend on the selected examples. Both packages are very close, but in contrast to the first blog it's data.table which is faster on more use cases.
+
+As mentioned before there is quite a time consuming task of getting the results of polars into an R-object. On the other hand, writing directly to disk as a parquet from a DataFrame is significantly faster than a data.frame that is written to parquet by {arrow}. This compensates very much this issue, because if your result is a large table you probably will save it to disk.
 
 ::: callout-note
 ## Be careful
@@ -75,15 +81,15 @@ In the second part of this series we'll explore
 
   - in {polars} this is done via [unpivot()](https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html "https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html") and [pivot()](https://pola-rs.github.io/r-polars/man/dataframe__pivot.html "https://pola-rs.github.io/r-polars/man/dataframe__pivot.html")
 
-- Joining tables
+- transpose of matrices
 
-  - generating a new table
+- writing to disc
 
-  - create new columns in on table as the results of the joining operation
+  - as a parquet-file
 
-## pivot and unpivot or dcast and melt
+  - as a csv-file
 
-### pivot and dcast
+## pivot and dcast
 
 How many flights started from one of the three New York Airports by carrier
 
@@ -127,7 +133,7 @@ microbenchmark(
 ```
 
 ::: callout-note
-For data.table I had to explicitly the `na.rm = TRUE` argument in order to make it work.
+For data.table I had to explicitly give the `na.rm = TRUE` argument in order to make it work.
 :::
 
 What was the median departure and arrival delay by carrier from each airport in every month
@@ -172,7 +178,7 @@ Here I'd like to point out the strange column-naming algorithm of polars in the 
 Of less significance is the column-order of polars which varies the first argument of `on` before the second, i.e. dep_delay\_{"EWR",1} dep_delay\_{"JFK",1} dep_delay\_{"LGA",1} dep_delay\_{"EWR",2} etc.
 :::
 
-### unpivot and melt
+## unpivot and melt
 
 First we have to generate the data to test the capabilities of unpivot and melt for we don't have a table with many, many columns yet. For this we generate the "useless" data of the combination of carrier and tailnum. For these 5130 combinations we calculate the columns consisting of origin + dest + month with value of median distance (if there is no connection on the specified day we put in 0). This gives us 2666 columns
 
@@ -212,15 +218,16 @@ microbenchmark(
   
   times = 1L
 )
-
-
 ```
 
 ::: callout-note
 As expected: the conversion to a data.frame hurts terribly in terms of performance.
 :::
 
+The possibilities of the [melt()](https://rdatatable.gitlab.io/data.table/reference/melt.data.table.html "https://rdatatable.gitlab.io/data.table/reference/melt.data.table.html") - function allow for the split of the variable.name in one step. This is beyond the capabilities of the [unpivot()](https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html "https://pola-rs.github.io/r-polars/man/dataframe__unpivot.html") - function. You have to add further steps to the process.
+
 ```{r}
+#| label: unpivot and melt with splitting of the melted value
 
 microbenchmark(
   data_table = melt(data = dtFlightsW,
@@ -229,40 +236,164 @@ microbenchmark(
                     value.name = "distance"),
   justpolars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
                                   variable_name = "variable",
-                                  value_name = "distance") |>
-    with_columns(
-      origin = pl$col("variable")$str$splitn("_", 3)$list$get(0),
-      dest.  = pl$col("variable")$str$splitn("_", 3)$list$get(1),
-      month. = pl$col("variable")$str$splitn("_", 3)$list$get(2)$cast(pl$Int32)
-    ) |> drop("variable"),
+                                  value_name = "distance")$with_columns(
+      origin = pl$col("variable")$str$splitn("_", 3)$struct$field("field_0"),
+      dest.  = pl$col("variable")$str$splitn("_", 3)$struct$field("field_1"),
+      month. = pl$col("variable")$str$splitn("_", 3)$struct$field("field_2")$cast(pl$Int32)
+    )$drop("variable"),
   polars = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
                               variable_name = "variable",
                               value_name = "distance")$with_columns(
-      pl$col("variable")$str$splitn("_", 3)$list$get(0)$alias("origin"),
-      pl$col("variable")$str$splitn("_", 3)$list$get(1)$alias("dest"),
-      pl$col("variable")$str$splitn("_", 3)$list$get(2)$cast(pl$Int32)$alias("month")
-    )$drop("variable") |>
+                                origin = pl$col("variable")$str$splitn("_", 3)$struct$field("field_0"),
+                                dest.  = pl$col("variable")$str$splitn("_", 3)$struct$field("field_1"),
+                                month. = pl$col("variable")$str$splitn("_", 3)$struct$field("field_2")$cast(pl$Int32)
+                              )$drop("variable") |>
     as.data.frame(),
   times = 1L
 )
-x = melt(data = dtFlightsW,
-         id.vars = c("carrier", "tailnum"),
-         measure.vars = measure(origin, dest, month, sep = "_"),
-         value.name = "distance")
-
-y = dfFlightsW$unpivot(index = c("carrier", "tailnum"),
-                       #variable_name = "distance",
-                       value_name = "distance") |> as.data.frame()
-
-dfFlights$with_columns(x = pl$col("tailnum")$str$splitn(by = "2",2)$struct$field("field_0"))
 ```
 
-### transpose
+As we can see this task is better handled by melt() when we compare the additional time nedded compared to the last test.
+
+## transpose
+
+The task of transposing a table is one that I don't have very often during work. Of course this was a frequent task during my mathematics courses of matrix-operations.
+
+For this I feel a bit queasy to include this task into this blog post, but did it anyway for completeness and similarity to the other tasks in this post
+
+::: callout-note
+As it is mentioned on the help page of [transpose()](https://pola-rs.github.io/r-polars/man/dataframe__transpose.html "https://pola-rs.github.io/r-polars/man/dataframe__transpose.html") of polars:
+
+> This is a very expensive operation. Perhaps you can do it differently.
+:::
+
+For this we will generate a matrix of random values and convert it to a data.table and a DataFrame.
 
 ```{r}
-data_table = transpose(dtFlights)
+#| label: generate matrix
 
-polars = dfFlights$transpose()
+m = matrix(data = rnorm(1000000),
+           nrow = 1000,
+           ncol = 1000)
+
+# generate data.table
+dtm = as.data.table(m)
+
+# generate Data.Frame
+dfm = as_polars_df(as.data.frame(m))
 ```
 
-## Joins
+First for a 1000 x 1000 matrix
+
+```{r}
+#| label: transpose small
+
+microbenchmark(
+  data_table = transpose(dtm),
+  justpolars = dfm$transpose(),
+  polars = dfm$transpose() |> as.data.frame(),
+  times = 1L
+)
+
+```
+
+and then for a 1000 x 10000 matrix
+
+```{r}
+#| label: transpose bigger
+
+m2 = matrix(data = rnorm(10000000),
+            nrow = 1000,
+            ncol = 10000)
+
+# generate data.table
+dtm2 = as.data.table(m2)
+
+# generate DataFrame
+dfm2 = as_polars_df(as.data.frame(m2))
+
+microbenchmark(
+  data_table = transpose(dtm2),
+  justpolars = dfm2$transpose(),
+  polars = dfm2$transpose() |> as.data.frame(),
+  times = 1L
+)
+
+```
+
+Even with the warning from polars we can see that it scales better for bigger matrices than data.table which works better for smaller ones.
+
+## Writing data
+
+In the examples above I mentioned the problem of polars to get the data into R-objects via [as.data.frame()](https://pola-rs.github.io/r-polars/man/s3-as.data.frame.html "https://pola-rs.github.io/r-polars/man/s3-as.data.frame.html"). This is just an issue when your result consists of a large table, which is not unusually.
+
+In this cases you normally don't display these large tables but store them on disk.
+
+### parquet files
+
+For storing as a parquet-file the polars package offers the function [write_parquet()](https://pola-rs.github.io/r-polars/man/dataframe__write_parquet.html "https://pola-rs.github.io/r-polars/man/dataframe__write_parquet.html").
+
+We will compare this with the [write_parquet()](https://arrow.apache.org/docs/r/reference/write_parquet.html "https://arrow.apache.org/docs/r/reference/write_parquet.html") of the [{arrow}](https://arrow.apache.org/docs/r/index.html "https://arrow.apache.org/docs/r/index.html") package.
+
+The task is to write to disk from a data.table and from a DataFrame.
+
+Compression "zstd" with level 3
+
+```{r}
+#| label: write to parquet with zstd compression
+
+microbenchmark(
+  data_table = arrow::write_parquet(dtFlights,
+                                    sink = tempfile(),
+                                    compression = "zstd",
+                                    compression_level = 3),
+  
+  polars = dfFlights$write_parquet(file = tempfile(),
+                                   compression = "zstd",
+                                   compression_level = 3),
+  times = 1
+)
+
+```
+
+Compression "lz4" (this is the default for {polars})
+
+```{r}
+
+microbenchmark(
+  data_table = arrow::write_parquet(dtFlights,
+                                    sink = tempfile(),
+                                    compression = "lz4"),
+  
+  polars = dfFlights$write_parquet(file = tempfile(),
+                                   compression = "lz4"),
+  times = 1
+)
+
+```
+
+::: callout-important
+## conclusion
+
+This is quite impressive of polars to be so much faster than arrow.
+
+In my eyes this reduces quite significantly the disadvantage at converting large data to R-objects as these objects normally have to get saved to disk, and as we saw: polars can do this very efficiently.
+:::
+
+### csv files
+
+Here I compare the polars [write_csv()](https://pola-rs.github.io/r-polars/man/dataframe__write_csv.html "https://pola-rs.github.io/r-polars/man/dataframe__write_csv.html") with data.table's [fwrite()](https://rdatatable.gitlab.io/data.table/reference/fwrite.html "https://rdatatable.gitlab.io/data.table/reference/fwrite.html") in standard configuration, i.e. comma-separated with decimal-point as you get with write.csv and not write.csv2 which is used in Western European countries. Both both packages are capable of doing this, too.
+
+```{r}
+#| label: write csv
+
+microbenchmark(
+  data_table = fwrite(dtFlights,
+                      file = tempfile(fileext = "csv")),
+  polars = dfFlights$write_csv(file = tempfile(fileext = "csv")),
+  times = 1L
+)
+
+```
+
+Here we can see, that {data.table} is faster than {polars}. It's even faster than writing to parquet with {arrows} (please note that this comparison is not really appropriate, as for writing to parquet it was necessary to use a compression-algorithm).
